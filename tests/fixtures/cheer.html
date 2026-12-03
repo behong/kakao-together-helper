@@ -1,0 +1,32 @@
+<!doctype html><html lang="ko"><meta charset="utf-8">
+<style>
+  .floating_button i {display:inline-block;width:50px;height:50px;background-image:url('https://t1.kakaocdn.net/together_image/common/heart_fundraising.png')}
+  .hidden {display:none}
+</style>
+<body data-state="SCENARIO">
+<h1>Local campaign fixture</h1>
+<div class="floating_button">
+  <button onclick="window.paymentClicks++">기부하기</button>
+  <button id="cheer" onclick="cheer()"><i></i><span>1</span></button>
+  <button onclick="window.shareClicks++"><svg></svg>공유</button>
+</div>
+<div class="floating_button hidden"><button><i></i><span>1</span></button></div>
+<dialog><p>카카오가 대신</p><p>기부 완료</p><p>응원 참여완료</p></dialog>
+<script>
+window.cheerClicks=0; window.paymentClicks=0; window.shareClicks=0;
+const mode=document.body.dataset.state;
+const heart=document.querySelector('#cheer i');
+if(mode==='already' || mode==='already-overlay') heart.classList.add('animated');
+if(mode==='disabled' || mode==='disabled-overlay') document.querySelector('#cheer').disabled=true;
+if(mode==='already-overlay' || mode==='disabled-overlay') {
+  document.querySelector('dialog').innerText='Additional verification required';
+  document.querySelector('dialog').showModal();
+}
+if(mode==='unknown') heart.style.backgroundImage='none';
+function cheer(){
+  window.cheerClicks++; console.log('fixture-heart');
+  heart.classList.add('animated');
+  if(mode==='ready') document.querySelector('dialog').showModal();
+  if(mode==='alert') alert('Unexpected fixture');
+}
+</script></body></html>

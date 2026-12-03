@@ -1,0 +1,8 @@
+{
+  "mode": "manual",
+  "headless": false,
+  "navigation_timeout_ms": 30000,
+  "max_discovery_pages": 10,
+  "max_campaigns": 50,
+  "save_diagnostic_logs": false
+}
