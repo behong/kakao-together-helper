@@ -8,11 +8,21 @@
 
 **[KakaoTogetherV2.exe 다운로드](https://github.com/behong/kakao-together-helper/releases/latest/download/KakaoTogetherV2.exe)**
 
+현재 공개 버전은 **v0.1.3**입니다. EXE 파일 하나만 받으면 됩니다.
+
 1. 위 링크에서 EXE 파일 하나를 다운로드합니다. 약 243MB입니다.
 2. 원하는 폴더에 저장하고 더블클릭합니다. Python 설치, ZIP 압축 해제, `install.cmd` 실행은 필요하지 않습니다.
 3. 프로그램 창이 열릴 때까지 기다립니다. 포함된 Chromium과 실행 파일을 임시 폴더에 푸는 과정 때문에 첫 화면까지 시간이 걸릴 수 있습니다. 기다리는 동안 중복 실행하지 마세요.
 
-서명되지 않은 실행 파일이므로 Windows에서 게시자 확인 또는 보안 경고가 표시될 수 있습니다. 다운로드 출처를 확인하고 PC의 보안 정책을 따르세요. Windows 11에서 검증했으며, 모든 Windows 버전이나 별도의 깨끗한 PC에서 동작을 확인한 것은 아닙니다.
+Windows 11에서 검증했으며, 모든 Windows 버전이나 별도의 깨끗한 PC에서 동작을 확인한 것은 아닙니다.
+
+### ‘Windows의 PC 보호’ 경고가 표시될 때
+
+이 배포본은 **디지털 서명이 없는 개인 오픈소스 프로그램**입니다. Microsoft SmartScreen은 다운로드한 파일과 게시자의 평판을 확인하므로 새 미서명 프로그램에 파란색 ‘Windows의 PC 보호’ 경고가 나타날 수 있습니다. 경고 자체가 악성코드 판정이라는 뜻은 아니며, 소스 공개나 테스트 통과가 안전성을 보증하는 것도 아닙니다. [Microsoft 공식 설명](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
+
+이 저장소의 **Releases에서 직접 받은 파일인지 확인하고 실행을 신뢰하는 경우에만**, 경고창의 **추가 정보 → 실행**을 선택하세요. 실행 버튼이 없거나 조직에서 차단한 PC에서는 해당 보안 정책을 따라야 합니다. Windows 보안 기능을 전체적으로 끌 필요는 없습니다.
+
+릴리스의 `SHA256SUMS.txt`는 다운로드한 파일의 일치 여부를 확인할 때 선택적으로 사용합니다. 실행에 필요한 추가 파일은 아닙니다.
 
 ### 업데이트
 
@@ -122,7 +132,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1
 
 ## Code signing policy
 
-현재 EXE는 **미서명**입니다. SignPath Foundation 무료 지원을 준비하고 있으며 신청·승인·서명 완료 상태는 아닙니다. [서명·개인정보 정책](docs/code-signing.md)과 [신청 준비 자료](docs/signpath-application.md)를 확인하세요. 제품명·버전 정보 추가만으로 서명이나 SmartScreen 신뢰도가 생기는 것은 아닙니다.
+현재 EXE는 **미서명**이며 별도 서명 지원 신청은 중단했습니다. [서명·개인정보 정책](docs/code-signing.md)을 확인하세요. 제품명·버전 정보는 디지털 서명이나 신뢰도 인증을 뜻하지 않습니다.
 
 ## 라이선스
 
