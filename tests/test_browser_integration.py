@@ -194,6 +194,10 @@ def test_real_gui_batch_button_processes_all_without_next_prompts(monkeypatch):
     monkeypatch.setattr(ui,'Runner',lambda config,emit:Runner(config,emit=emit,browser_factory=BatchBrowser))
     app=ui.TogetherApp()
     app.withdraw()
+    assert app.start_button.cget('state') == 'disabled'
+    assert app.login_button.cget('text').startswith('1.')
+    assert app.start_button.cget('text').startswith('2.')
+    assert not any(hasattr(app, name) for name in ('next_button', 'stop_button', 'restricted_button'))
     app.login_button.invoke()
     def until(predicate):
         deadline=monotonic()+25
@@ -205,6 +209,7 @@ def test_real_gui_batch_button_processes_all_without_next_prompts(monkeypatch):
     try:
         until(lambda:app._active_prompt is not None)
         assert app.start_button.cget('state')=='normal'
+        assert app.start_button.cget('text').startswith('2.')
         assert '일괄 응원' in app.start_button.cget('text')
         app.start_button.invoke()
         until(lambda:not app._worker.is_alive() and not app._run_busy)

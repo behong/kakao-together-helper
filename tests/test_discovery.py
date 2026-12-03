@@ -79,6 +79,20 @@ def test_empty_layout_is_error_and_scroll_is_bounded(quick_clock):
     assert page.scrolls <= 1
 
 
+def test_default_discovery_and_registration_accept_100_and_cap_extra(quick_clock):
+    records = [
+        {'url': f'https://together.kakao.com/fundraisings/{index}', 'title': str(index)}
+        for index in range(1, 102)
+    ]
+    config = Config()
+    result = CampaignService.discover(Browser(Page(records)), limit=config.max_campaigns)
+    assert len(result.campaigns) == 100
+    assert result.campaigns[-1].id == '100'
+    assert len(CampaignService.from_urls([c.url for c in result.campaigns])) == 100
+    with pytest.raises(ConfigurationError, match='Too many campaigns'):
+        CampaignService.from_urls([r['url'] for r in records[:101]])
+
+
 @pytest.mark.parametrize('url', ['https://evil.test/fundraisings/now', URL, 'http://together.kakao.com/fundraisings/now'])
 def test_discovery_rejects_wrong_page(url):
     page = Page()

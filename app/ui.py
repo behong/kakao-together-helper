@@ -22,8 +22,8 @@ class TogetherApp(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title(f'같이가치 기부 도우미 v{__version__}')
-        self.geometry('780x780')
-        self.minsize(720, 740)
+        self.geometry('780x680')
+        self.minsize(720, 640)
         self.configure(fg_color=BACKGROUND)
         self._events: Queue = Queue()
         self._actions: Queue = Queue()
@@ -69,16 +69,16 @@ class TogetherApp(ctk.CTk):
         launch = ctk.CTkFrame(self, fg_color='transparent')
         launch.grid(row=4, column=0, sticky='ew', padx=28, pady=14)
         launch.grid_columnconfigure((0, 1), weight=1)
-        self.login_button = self._button(launch, '로그인 후 목록 자동 등록', lambda: self._start(login=True), secondary=True)
+        self.login_button = self._button(launch, '1. 로그인 후 목록 가져오기', lambda: self._start(login=True), secondary=True)
         self.login_button.grid(row=0, column=0, sticky='ew', padx=(0, 8))
-        self.start_button = self._button(launch, '일괄 응원', self._start_batch)
+        self.start_button = self._button(launch, '2. 일괄 응원', self._start_batch)
         self.start_button.grid(row=0, column=1, sticky='ew')
 
         status = ctk.CTkFrame(self, fg_color='white', corner_radius=12)
         status.grid(row=5, column=0, sticky='ew', padx=28, pady=(0, 14))
         self.state_label = self._label(status, '대기 중', 15, 'bold')
         self.state_label.pack(anchor='w', padx=16, pady=(14, 4))
-        self.detail_label = self._label(status, '로그인 후 목록 자동 등록을 누르세요. 로그인하면 모금함 목록을 자동으로 채웁니다.', 12, color=MUTED)
+        self.detail_label = self._label(status, '1. 로그인 후 목록 가져오기를 누르세요. 로그인하면 목록이 자동으로 채워집니다.', 12, color=MUTED)
         self.detail_label.configure(wraplength=650, justify='left')
         self.detail_label.pack(anchor='w', padx=16)
         self.current_label = self._label(status, '현재 모금함: 없음', 12, color=MUTED)
@@ -87,18 +87,8 @@ class TogetherApp(ctk.CTk):
         self.count_label = self._label(status, self._counts(RunSummary()), 12)
         self.count_label.pack(anchor='w', padx=16, pady=(0, 14))
 
-        actions = ctk.CTkFrame(self, fg_color='transparent')
-        actions.grid(row=6, column=0, sticky='ew', padx=28, pady=(0, 10))
-        actions.grid_columnconfigure(0, weight=1)
-        self.next_button = self._button(actions, '확인 / 다음 모금함', lambda: self._reply(ManualAction.NEXT))
-        self.next_button.grid(row=0, column=0, sticky='ew', padx=(0, 8))
-        self.stop_button = self._button(actions, '중지', self._stop, secondary=True, width=100)
-        self.stop_button.grid(row=0, column=1)
-        self.restricted_button = self._button(self, '제한 / 로그인 문제로 중단', self._report_restriction, secondary=True)
-        self.restricted_button.grid(row=7, column=0, sticky='ew', padx=28, pady=(0, 14))
-
         footer = ctk.CTkFrame(self, fg_color='transparent')
-        footer.grid(row=8, column=0, sticky='ew', padx=28, pady=(0, 22))
+        footer.grid(row=6, column=0, sticky='ew', padx=28, pady=(0, 22))
         self._label(footer, '완료 화면을 확인한 응원만 집계하며 기부금·과거 기록은 저장하지 않습니다.', 11, color=MUTED).pack(side='left')
         self.reset_button = self._button(footer, '프로필 초기화', self._reset, secondary=True, width=120)
         self.reset_button.pack(side='right')
@@ -128,12 +118,9 @@ class TogetherApp(ctk.CTk):
         for widget in (self.start_button, self.login_button, self.file_button, self.reset_button):
             widget.configure(state='normal')
         self.links.configure(state='normal')
-        for widget in (self.next_button, self.stop_button, self.restricted_button):
-            widget.configure(state='disabled')
         self._active_prompt = None
         self._prompt_kind = None
-        self.next_button.configure(text='확인 / 다음 모금함')
-        self.start_button.configure(text='일괄 응원')
+        self.start_button.configure(text='2. 일괄 응원')
         self._update_batch_button()
 
     def _update_batch_button(self, _event=None):
@@ -147,8 +134,6 @@ class TogetherApp(ctk.CTk):
         for widget in (self.start_button, self.login_button, self.file_button, self.reset_button):
             widget.configure(state='disabled')
         self.links.configure(state='disabled')
-        self.stop_button.configure(state='normal')
-        self.restricted_button.configure(state='normal')
 
     def _load_file(self):
         path = filedialog.askopenfilename(parent=self, title='모금함 링크 파일', filetypes=[('텍스트 파일', '*.txt'), ('모든 파일', '*.*')])
@@ -158,7 +143,7 @@ class TogetherApp(ctk.CTk):
             values = read_links_file(path)
             CampaignService.from_urls(values)
         except Exception:
-            messagebox.showerror('파일 확인 필요', 'UTF-8 텍스트와 공식 모금함 URL인지 확인하세요. 한 번에 최대 50개를 입력할 수 있습니다.', parent=self)
+            messagebox.showerror('파일 확인 필요', 'UTF-8 텍스트와 공식 모금함 URL인지 확인하세요. 한 번에 최대 100개를 입력할 수 있습니다.', parent=self)
             return
         self.links.delete('1.0', 'end')
         self.links.insert('1.0', '\n'.join(values))
@@ -178,11 +163,11 @@ class TogetherApp(ctk.CTk):
             values = [] if login else [s.strip() for s in self.links.get('1.0', 'end').splitlines() if s.strip()]
             campaigns = CampaignService.from_urls(values)
         except Exception:
-            messagebox.showerror('주소 확인 필요', '공식 HTTPS 모금함 주소를 한 줄에 하나씩 입력하세요. ? 또는 # 뒤의 내용은 제거하세요. 최대 50개까지 열 수 있습니다.', parent=self)
+            messagebox.showerror('주소 확인 필요', '공식 HTTPS 모금함 주소를 한 줄에 하나씩 입력하세요. ? 또는 # 뒤의 내용은 제거하세요. 최대 100개까지 열 수 있습니다.', parent=self)
             return
         if not login and not campaigns:
             self.state_label.configure(text='모금함 주소를 입력하세요')
-            self.detail_label.configure(text='로그인 후 목록 자동 등록으로 목록을 불러오거나 공식 주소를 직접 입력하세요.')
+            self.detail_label.configure(text='1. 로그인 후 목록 가져오기를 누르거나 공식 주소를 직접 입력하세요.')
             self.links.focus_set()
             return
         self._busy()
@@ -230,8 +215,6 @@ class TogetherApp(ctk.CTk):
         self._active_prompt = None
         self._prompt_kind = None
         self.start_button.configure(state='disabled')
-        self.next_button.configure(state='disabled')
-        self.restricted_button.configure(state='disabled')
         self.state_label.configure(text='진행 중')
 
     def _stop(self):
@@ -240,20 +223,8 @@ class TogetherApp(ctk.CTk):
             self._runner.request_stop()
         self._active_prompt = None
         self.start_button.configure(state='disabled')
-        self.next_button.configure(state='disabled')
-        self.restricted_button.configure(state='disabled')
-        self.stop_button.configure(state='disabled')
         self.state_label.configure(text='브라우저 정리 중')
         self.detail_label.configure(text='새 모금함은 열지 않습니다. 진행 중인 페이지 이동이 끝나면 닫습니다.')
-
-    def _report_restriction(self):
-        if self._active_prompt is not None:
-            self._reply(ManualAction.RESTRICTED)
-        elif self._runner and self._worker and self._worker.is_alive():
-            self._runner.request_restriction()
-            self._pending = True
-            self.state_label.configure(text='제한으로 중단 중')
-        self.auth_label.configure(text='로그인·접근 문제를 확인한 후 다시 실행하세요.')
 
     def _reset(self):
         if self._worker and self._worker.is_alive():
@@ -261,7 +232,6 @@ class TogetherApp(ctk.CTk):
         if not messagebox.askyesno('전용 프로필 초기화', '저장된 로그인 세션을 포함해 이 도우미의 전용 프로필을 삭제할까요?\n다음 실행에 다시 로그인해야 합니다.', parent=self):
             return
         self._busy()
-        self.stop_button.configure(state='disabled')
         self.state_label.configure(text='전용 프로필 초기화 중')
         def work():
             try:
@@ -283,21 +253,13 @@ class TogetherApp(ctk.CTk):
             if kind == 'prompt' and not self._pending and not self._closing:
                 self._active_prompt, event = value
                 self._prompt_kind = event.kind
-                self.next_button.configure(state='normal')
-                self.restricted_button.configure(state='normal')
                 self.state_label.configure(text='공식 화면에서 직접 참여하세요' if event.kind == 'campaign' else '공식 화면에서 직접 로그인하세요')
-                if event.kind == 'campaign':
-                    self.next_button.configure(text='확인 / 다음 모금함', fg_color=ACCENT,
-                                               hover_color='#184630', text_color='white')
-                    self.detail_label.configure(text='직접 응원한 뒤 확인 / 다음 모금함을 누르세요. 마지막 항목에서 누르면 닫힙니다. 이 버튼은 응원 성공을 검증하지 않습니다.')
-                elif event.kind == 'review':
+                if event.kind == 'review':
                     self.state_label.configure(text='모금함 자동 등록 완료')
-                    self.start_button.configure(text=f'일괄 응원 ({len(event.campaigns)}개)', state='normal')
-                    self.next_button.configure(text='직접 참여로 열기', fg_color='#E4E9E6',
-                                               hover_color='#CFD9D2', text_color=INK)
-                    self.detail_label.configure(text='위의 일괄 응원 버튼을 누르면 등록된 모금함을 자동 처리합니다. 이미 응원한 곳은 건너뛰고 결과가 불명확하면 중단합니다.')
+                    self.start_button.configure(text=f'2. 일괄 응원 ({len(event.campaigns)}개)', state='normal')
+                    self.detail_label.configure(text='2. 일괄 응원을 누르세요. 이미 응원한 곳은 건너뛰고 결과가 불명확하면 자동 중단합니다.')
                 else:
-                    self.detail_label.configure(text='로그인과 모금함 주소 복사를 마쳤으면 확인 / 다음 모금함을 눌러 브라우저를 닫으세요. 복사한 주소를 입력란에 붙여 넣어 시작합니다.')
+                    self.detail_label.configure(text='진행을 끝내려면 프로그램 창을 닫으세요.')
             elif kind == 'event':
                 event = value
                 if event.campaign:
@@ -313,7 +275,7 @@ class TogetherApp(ctk.CTk):
                     self.detail_label.configure(text='브라우저에서 로그인하면 별도 확인 버튼 없이 모금함 목록을 불러옵니다. 로그인 확인은 최대 5분간 기다립니다.')
                 elif event.kind == 'collecting':
                     self.state_label.configure(text='공식 모금함 목록 불러오는 중')
-                    self.detail_label.configure(text='일반 목록 화면을 순서대로 읽습니다. 최대 50개·10회 범위에서 등록하며 전체 사이트를 보장하지 않습니다.')
+                    self.detail_label.configure(text='일반 목록 화면을 순서대로 읽습니다. 최대 100개·10회 범위에서 등록하며 전체 사이트를 보장하지 않습니다.')
                 elif event.kind == 'discovery_progress':
                     self.list_label.configure(text=f'모금함 목록 · 수집 {event.message}개')
                 elif event.kind == 'discovered':
@@ -325,8 +287,6 @@ class TogetherApp(ctk.CTk):
                 elif event.kind == 'batch':
                     self._batch_active = True
                     self.start_button.configure(state='disabled')
-                    self.next_button.configure(state='disabled')
-                    self.restricted_button.configure(state='normal')
                     self.state_label.configure(text='일괄 응원 진행 중')
                     self.detail_label.configure(text='모금함마다 상태를 확인해 한 번씩 응원합니다. 완료·건너뜀·확인 불가 결과가 아래에 표시됩니다.')
                 elif event.kind == 'current' and self._batch_active:

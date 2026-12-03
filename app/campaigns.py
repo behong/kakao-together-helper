@@ -59,7 +59,7 @@ class DiscoveryResult:
 
 class CampaignService:
     @staticmethod
-    def from_urls(urls: list[str], limit: int = 50) -> list[Campaign]:
+    def from_urls(urls: list[str], limit: int = 100) -> list[Campaign]:
         unique: dict[str, Campaign] = {}
         for value in urls:
             url = normalize_campaign_url(value)
@@ -69,7 +69,7 @@ class CampaignService:
         return list(unique.values())
 
     @staticmethod
-    def discover(browser=None, max_pages=10, limit=50, should_stop=lambda: False,
+    def discover(browser=None, max_pages=10, limit=100, should_stop=lambda: False,
                  progress=None) -> DiscoveryResult:
         """Read visible official card links, bounded by rounds and item count.
 

@@ -11,7 +11,7 @@ class Config:
     headless: bool = False
     navigation_timeout_ms: int = 30000
     max_discovery_pages: int = 10
-    max_campaigns: int = 50
+    max_campaigns: int = 100
     save_diagnostic_logs: bool = False
 
     def __post_init__(self) -> None:
