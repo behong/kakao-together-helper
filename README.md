@@ -6,8 +6,10 @@
 
 ## 실행 파일로 시작하기
 
-1. [최신 릴리스](https://github.com/behong/kakao-together-helper/releases/latest)에서 **`KakaoTogetherV2.exe`**를 다운로드합니다.
-2. 원하는 폴더에 저장하고 실행합니다. Python이나 별도 브라우저 설치는 필요하지 않습니다.
+**[KakaoTogetherV2.exe 다운로드](https://github.com/behong/kakao-together-helper/releases/latest/download/KakaoTogetherV2.exe)**
+
+1. 위 링크에서 EXE 파일 하나를 다운로드합니다. 약 243MB입니다.
+2. 원하는 폴더에 저장하고 더블클릭합니다. Python 설치, ZIP 압축 해제, `install.cmd` 실행은 필요하지 않습니다.
 3. 프로그램 창이 열릴 때까지 기다립니다. 포함된 Chromium과 실행 파일을 임시 폴더에 푸는 과정 때문에 첫 화면까지 시간이 걸릴 수 있습니다. 기다리는 동안 중복 실행하지 마세요.
 
 서명되지 않은 실행 파일이므로 Windows에서 게시자 확인 또는 보안 경고가 표시될 수 있습니다. 다운로드 출처를 확인하고 PC의 보안 정책을 따르세요. Windows 11에서 검증했으며, 모든 Windows 버전이나 별도의 깨끗한 PC에서 동작을 확인한 것은 아닙니다.
@@ -16,9 +18,10 @@
 
 도우미와 전용 브라우저를 종료하고, 최신 릴리스의 `KakaoTogetherV2.exe`로 기존 파일을 교체한 뒤 다시 실행하세요. 자동 업데이트 기능은 없습니다. 로그인 세션은 EXE와 별도 위치에 있으므로 기존 세션이 유효하면 재사용합니다.
 
-### 소스에서 실행하기
+<details>
+<summary>개발자용: 소스 설치·수정 방법 펼치기</summary>
 
-소스를 직접 설치하거나 수정하려면 아래 순서를 따르세요.
+프로그램을 사용하려면 위의 EXE만 실행하세요. 아래 과정은 소스 코드를 직접 수정할 개발자에게만 필요합니다.
 
 1. [GitHub 저장소](https://github.com/behong/kakao-together-helper)에서 **Code → Download ZIP**을 선택합니다.
 2. ZIP을 일반 폴더에 **모두 압축 해제**합니다. ZIP 안에서 바로 실행하지 마세요.
@@ -27,6 +30,8 @@
 5. 설치가 끝나면 같은 폴더의 **`run.cmd`**를 실행합니다. 프로그램 창이 열립니다.
 
 소스 실행 시에는 폴더 안의 소스와 스크립트를 함께 유지하세요.
+
+</details>
 
 ## 일괄 응원 사용법
 
