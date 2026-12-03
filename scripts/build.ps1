@@ -20,8 +20,12 @@ $chromiumDirectory = Split-Path -Leaf $chromiumRoot
 $noticesFile = Join-Path $projectRoot 'build/THIRD_PARTY_NOTICES.txt'
 & $venvPython scripts/generate_notices.py $noticesFile
 if ($LASTEXITCODE -ne 0) { throw 'Could not collect runtime license notices.' }
+$versionInfoFile = Join-Path $projectRoot 'build/version-info.txt'
+& $venvPython scripts/write_version_info.py $versionInfoFile
+if ($LASTEXITCODE -ne 0) { throw 'Could not generate Windows product metadata.' }
 $bundleArguments = @(
     '--noconfirm', "--$Layout", '--windowed', '--name', 'KakaoTogetherV2',
+    '--version-file', $versionInfoFile,
     '--specpath', 'build', '--collect-data', 'customtkinter',
     '--add-data', "$chromiumRoot;browsers/$chromiumDirectory",
     '--add-data', "$(Join-Path $projectRoot 'LICENSE');.",

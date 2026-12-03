@@ -114,6 +114,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1
 
 [원본 설계](kakao-together-v2-design.md)는 초기 명세로 보존하며, 현재 사용법은 이 README와 구현을 기준으로 합니다.
 
+## 삭제
+
+도우미와 전용 브라우저를 종료한 뒤 EXE 파일을 삭제하면 됩니다. 로그인 데이터도 지우려면 종료 전에 **프로필 초기화**를 사용하거나, 모두 종료한 뒤 `%LOCALAPPDATA%\KakaoTogetherV2` 폴더를 삭제하세요. 이 폴더에는 로그인 세션이 포함될 수 있습니다.
+
+소스로 설치했다면 실행 중인 프로그램을 종료한 뒤 압축을 풀었던 프로젝트 폴더를 삭제하면 전용 가상환경과 다운로드한 브라우저도 함께 제거됩니다. 별도로 설치한 Python은 다른 프로그램이 사용할 수 있으므로 이 절차에서 삭제하지 않습니다.
+
+## Code signing policy
+
+현재 EXE는 **미서명**입니다. SignPath Foundation 무료 지원을 준비하고 있으며 신청·승인·서명 완료 상태는 아닙니다. [서명·개인정보 정책](docs/code-signing.md)과 [신청 준비 자료](docs/signpath-application.md)를 확인하세요. 제품명·버전 정보 추가만으로 서명이나 SmartScreen 신뢰도가 생기는 것은 아닙니다.
+
 ## 라이선스
 
 이 프로젝트의 소스는 [MIT License](LICENSE)로 공개합니다. 라이선스 고지 조건에 따라 사용·수정·복사·재배포할 수 있습니다. 이 라이선스는 카카오 서비스의 자동화 이용을 허가하는 것이 아니며, 서비스 이용약관과 제3자 구성요소의 라이선스는 각각 별도로 적용됩니다.
