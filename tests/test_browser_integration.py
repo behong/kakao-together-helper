@@ -130,14 +130,20 @@ def test_real_gui_login_detection_registers_list_without_participation(monkeypat
     if os.environ.get('GUI_BROWSER_CHILD') != '1':
         return isolated_gui_test('test_real_gui_login_detection_registers_list_without_participation')
     from app import ui
+    clicks = []
+    cheer_html = (Path(__file__).parent/'fixtures/cheer.html').read_text(encoding='utf-8')
     class LoginListBrowser(BrowserManager):
         def open(self):
             super().open()
+            self.page.on('console', lambda message: clicks.append(message.text))
             def serve(route):
                 if route.request.url.endswith('/my'):
                     body = '<h1>마이페이지</h1><button>로그아웃</button>'
+                elif route.request.url.endswith('/fundraisings/now'):
+                    body = ''.join(f'<a href="/fundraisings/{i}">{i}</a>' for i in range(1, 5))
                 else:
-                    body = '<a href="/fundraisings/1/story">First</a><a href="/fundraisings/2/story">Second</a>'
+                    scenario = {'1': 'ready', '2': 'already', '3': 'disabled', '4': 'unknown'}.get(route.request.url.rsplit('/', 1)[-1], 'unknown')
+                    body = cheer_html.replace('SCENARIO', scenario)
                 route.fulfill(status=200, content_type='text/html; charset=utf-8', body=body)
             self.context.route('**/*', serve)
             return self
@@ -152,8 +158,12 @@ def test_real_gui_login_detection_registers_list_without_participation(monkeypat
             sleep(0.02)
         assert app._active_prompt is not None
         assert '로그인 확인 완료' in app.auth_label.cget('text')
-        assert '등록 2개' in app.list_label.cget('text')
-        assert app.links.get('1.0', 'end').strip().splitlines() == [URL, OTHER]
+        assert '등록 1개' in app.list_label.cget('text')
+        assert app.links.get('1.0', 'end').strip().splitlines() == [URL]
+        assert '이미 응원 1개 제외' in app.detail_label.cget('text')
+        assert '확인 불가 1개 제외' in app.detail_label.cget('text')
+        assert app.start_button.cget('state') == 'normal'
+        assert not clicks
         assert app._runner.get_summary().opened == 0
     finally:
         app._close()

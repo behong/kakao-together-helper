@@ -1,11 +1,13 @@
 from collections.abc import Callable
+from collections import Counter
+from dataclasses import replace
 from threading import Event, Lock
 from .browser import BrowserManager
 from .campaigns import CampaignService, OFFICIAL_LIST_URL, OFFICIAL_MY_URL
 from .auth import AuthService
 from .config import Config
 from .errors import AccessRestrictedError, AppError, StopRequested
-from .models import AuthStatus, ManualAction, Outcome, ParticipationResult, RunnerEvent, RunSummary
+from .models import AuthStatus, CampaignStatus, ManualAction, Outcome, ParticipationResult, RunnerEvent, RunSummary
 from .participation import ParticipationService
 from .policy import PolicyGate
 
@@ -60,6 +62,7 @@ class Runner:
         batch_started = False
         in_flight = False
         authenticated = False
+        service = None
         self._summary = RunSummary()
 
         def update() -> None:
@@ -119,10 +122,31 @@ class Runner:
                         progress=lambda result: self.emit(RunnerEvent('discovery_progress',
                             str(len(result.campaigns)))))
                     self._check_stop()
-                    campaigns = list(found.campaigns)
+                    service = self.service_factory(browser)
+                    counts = Counter()
+                    eligible = []
+                    self.emit(RunnerEvent('filtering', f'후보 {len(found.campaigns)}개 · 응원 상태 확인 중'))
+                    for index, candidate in enumerate(found.campaigns, 1):
+                        self._check_stop()
+                        status, reason = service.inspect_campaign(candidate, should_stop=interrupted)
+                        self._check_stop()
+                        counts[status] += 1
+                        if status == CampaignStatus.ELIGIBLE:
+                            eligible.append(replace(candidate, status=status))
+                        self.emit(RunnerEvent('filter_progress',
+                            f'확인 {index}/{len(found.campaigns)}개 · 미응원 {len(eligible)}개 · '
+                            f'이미 응원 {counts[CampaignStatus.ALREADY_PARTICIPATED]}개 · '
+                            f'비활성 {counts[CampaignStatus.CLOSED]}개 · 확인 불가 {counts[CampaignStatus.UNKNOWN]}개 · {reason}',
+                            candidate))
+                    campaigns = eligible
                     update()
-                    self.emit(RunnerEvent('discovered', 'Bounded list registered; it may not include every campaign.',
-                        summary=self._summary, campaigns=found.campaigns))
+                    self.emit(RunnerEvent('discovered',
+                        f'후보 {len(found.campaigns)}개 · 미응원 {len(eligible)}개 등록 · '
+                        f'이미 응원 {counts[CampaignStatus.ALREADY_PARTICIPATED]}개 제외 · '
+                        f'비활성 {counts[CampaignStatus.CLOSED]}개 제외 · 확인 불가 {counts[CampaignStatus.UNKNOWN]}개 제외',
+                        summary=self._summary, campaigns=tuple(campaigns)))
+                    if not campaigns:
+                        return self._summary
                     batch_started = prompt('review',
                         'Review registered campaigns. Start Batch is a separate user choice; official permission remains UNKNOWN.',
                         browser, allow_batch=True) == ManualAction.BATCH
@@ -139,7 +163,8 @@ class Runner:
                 self._check_stop()
                 if batch_started:
                     self.emit(RunnerEvent('batch', 'started', summary=self._summary))
-                service = self.service_factory(browser)
+                if service is None:
+                    service = self.service_factory(browser)
                 for campaign in campaigns:
                     self._check_stop()
                     current = campaign

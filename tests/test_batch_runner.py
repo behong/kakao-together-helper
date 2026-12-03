@@ -7,7 +7,7 @@ from app.auth import AuthService
 from app.campaigns import CampaignService, DiscoveryResult, OFFICIAL_MY_URL
 from app.config import Config
 from app.errors import AccessRestrictedError, StopRequested
-from app.models import AuthStatus, Campaign, ManualAction, Outcome, ParticipationResult
+from app.models import AuthStatus, Campaign, CampaignStatus, ManualAction, Outcome, ParticipationResult
 from app.runner import Runner
 from app.cli import batch_console_interaction
 from app.models import RunnerEvent
@@ -40,6 +40,7 @@ def setup(monkeypatch, outcomes=(Outcome.CONFIRMED, Outcome.SKIPPED)):
         calls.append(campaign.id)
         return ParticipationResult(campaign.id, next(values), 'Fixture outcome')
     service = SimpleNamespace(run_automatic=Mock(side_effect=automatic),
+        inspect_campaign=Mock(return_value=(CampaignStatus.ELIGIBLE, 'Eligible fixture')),
         open_for_manual_participation=Mock(),
         manual_result=lambda c: ParticipationResult(c.id, Outcome.UNKNOWN))
     events = []
@@ -122,6 +123,56 @@ def test_discovered_list_allows_separate_batch_choice(monkeypatch):
     monkeypatch.setattr(CampaignService, 'discover', lambda *_a, **_k: DiscoveryResult((Campaign('1', URL), Campaign('2', OTHER)), True, 1))
     result = runner.run([], discover=True, interact=lambda *_: ManualAction.BATCH)
     assert calls == ['1', '2'] and result.confirmed == 1
+
+
+def test_registration_filters_before_review_and_does_not_click(monkeypatch):
+    runner, _, service, calls, events = setup(monkeypatch, [Outcome.CONFIRMED])
+    candidates = tuple(Campaign(str(i), f'https://together.kakao.com/fundraisings/{i}') for i in range(1, 5))
+    monkeypatch.setattr(CampaignService, 'discover', lambda *_a, **_k: DiscoveryResult(candidates, True, 1))
+    service.inspect_campaign.side_effect = [
+        (CampaignStatus.ALREADY_PARTICIPATED, 'Already'),
+        (CampaignStatus.UNKNOWN, 'Unknown'),
+        (CampaignStatus.CLOSED, 'Disabled'),
+        (CampaignStatus.ELIGIBLE, 'Ready'),
+    ]
+    def review(event, _browser):
+        assert event.kind == 'review'
+        assert [c.id for c in event.campaigns] == ['4']
+        assert event.campaigns[0].status == CampaignStatus.ELIGIBLE
+        assert service.inspect_campaign.call_count == 4
+        assert not calls
+        return ManualAction.BATCH
+    result = runner.run([], discover=True, interact=review)
+    assert result.total == 1 and result.confirmed == 1 and result.cancelled == 0
+    assert calls == ['4']
+    assert [c.id for e in events if e.kind == 'discovered' for c in e.campaigns] == ['4']
+
+
+def test_no_eligible_campaigns_does_not_prompt_or_start_batch(monkeypatch):
+    runner, browser, service, calls, events = setup(monkeypatch)
+    monkeypatch.setattr(CampaignService, 'discover', lambda *_a, **_k: DiscoveryResult((Campaign('1', URL),), True, 1))
+    service.inspect_campaign.return_value = CampaignStatus.ALREADY_PARTICIPATED, 'Already'
+    review = Mock(side_effect=AssertionError('No batch choice for an empty list'))
+    result = runner.run([], discover=True, interact=review)
+    assert result.total == 0 and not result.stopped and not calls and browser.closed
+    assert not next(e for e in events if e.kind == 'discovered').campaigns
+
+
+@pytest.mark.parametrize('restriction', [False, True])
+def test_stop_or_restriction_during_filtering_never_registers_partial_list(monkeypatch, restriction):
+    runner, browser, service, calls, events = setup(monkeypatch)
+    monkeypatch.setattr(CampaignService, 'discover', lambda *_a, **_k: DiscoveryResult((Campaign('1', URL), Campaign('2', OTHER)), True, 1))
+    if restriction:
+        service.inspect_campaign.side_effect = AccessRestrictedError('Fixture restriction')
+    else:
+        def stop(*_args, **_kwargs):
+            runner.request_stop()
+            return CampaignStatus.ELIGIBLE, 'Ready'
+        service.inspect_campaign.side_effect = stop
+    result = runner.run([], discover=True, interact=Mock(side_effect=AssertionError('No review')))
+    assert result.stopped and browser.closed and not calls
+    assert not any(e.kind == 'discovered' for e in events)
+    assert service.inspect_campaign.call_count == 1
 
 
 @pytest.mark.parametrize('answer,expected', [('',ManualAction.STOP),('batch',ManualAction.STOP),('BATCH',ManualAction.BATCH)])

@@ -7,7 +7,8 @@ from app.auth import AuthService
 from app.campaigns import CampaignService, DiscoveryResult, OFFICIAL_LIST_URL, OFFICIAL_MY_URL
 from app.config import Config
 from app.errors import AccessRestrictedError, ConfigurationError, StopRequested
-from app.models import AuthStatus, Campaign, ManualAction
+from app.models import AuthStatus, Campaign, CampaignStatus, ManualAction
+from app.participation import ParticipationService
 from app.runner import Runner
 
 URL = 'https://together.kakao.com/fundraisings/1'
@@ -168,13 +169,18 @@ def test_runner_discovers_after_login_and_waits_for_review(monkeypatch):
     events = []
     monkeypatch.setattr(AuthService, 'wait_for_manual_login', lambda *_args, **_kw: AuthStatus.LOGGED_IN)
     monkeypatch.setattr(CampaignService, 'discover', lambda *_args, **_kw: DiscoveryResult((Campaign('1', URL),), True, 1))
+    def inspect(service, campaign, should_stop):
+        should_stop()
+        service.browser.navigate(campaign.url)
+        return CampaignStatus.ELIGIBLE, 'Eligible fixture'
+    monkeypatch.setattr(ParticipationService, 'inspect_campaign', inspect)
     def interact(event, _browser):
         if event.kind == 'review':
-            assert browser.urls == [OFFICIAL_MY_URL, OFFICIAL_LIST_URL]
+            assert browser.urls == [OFFICIAL_MY_URL, OFFICIAL_LIST_URL, URL]
             assert any(e.kind == 'discovered' and e.campaigns for e in events)
         return ManualAction.NEXT
     summary = Runner(Config(), browser_factory=lambda _: browser, emit=events.append).run([], discover=True, interact=interact)
-    assert browser.urls == [OFFICIAL_MY_URL, OFFICIAL_LIST_URL, URL]
+    assert browser.urls == [OFFICIAL_MY_URL, OFFICIAL_LIST_URL, URL, URL]
     assert browser.closed and summary.unknown == 1 and not summary.confirmed
 
 

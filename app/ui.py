@@ -38,6 +38,8 @@ class TogetherApp(ctk.CTk):
         self._prompt_kind = None
         self._direct_batch_start = False
         self._batch_active = False
+        self._registration_message = ''
+        self._last_result_reason = ''
         self._font = ('Malgun Gothic', 14)
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(3, weight=1)
@@ -111,7 +113,7 @@ class TogetherApp(ctk.CTk):
     @staticmethod
     def _counts(summary):
         return (f'입력 {summary.total}  ·  열기 {summary.opened}  ·  성공 확인 {summary.confirmed}  ·  '
-                f'건너뜀 {summary.skipped}  ·  확인 불가 {summary.unknown}  ·  실패 {summary.failed}  ·  취소 {summary.cancelled}')
+                f'건너뜀 {summary.skipped}  ·  확인 불가 {summary.unknown}  ·  실패 {summary.failed}  ·  미진행 {summary.cancelled}')
 
     def _idle(self):
         self._run_busy = False
@@ -173,6 +175,12 @@ class TogetherApp(ctk.CTk):
         self._busy()
         self._had_error = False
         self._batch_active = False
+        self._registration_message = ''
+        self._last_result_reason = ''
+        if login:
+            self.links.configure(state='normal')
+            self.links.delete('1.0', 'end')
+            self.links.configure(state='disabled')
         self._direct_batch_start = batch
         self._runner = Runner(Config(), emit=lambda event: self._events.put(('event', event)))
         self.state_label.configure(text='브라우저 여는 중')
@@ -257,7 +265,7 @@ class TogetherApp(ctk.CTk):
                 if event.kind == 'review':
                     self.state_label.configure(text='모금함 자동 등록 완료')
                     self.start_button.configure(text=f'2. 일괄 응원 ({len(event.campaigns)}개)', state='normal')
-                    self.detail_label.configure(text='2. 일괄 응원을 누르세요. 이미 응원한 곳은 건너뛰고 결과가 불명확하면 자동 중단합니다.')
+                    self.detail_label.configure(text=self._registration_message + '\n2. 일괄 응원을 누르세요.' if self._registration_message else '2. 일괄 응원을 누르세요.')
                 else:
                     self.detail_label.configure(text='진행을 끝내려면 프로그램 창을 닫으세요.')
             elif kind == 'event':
@@ -278,12 +286,19 @@ class TogetherApp(ctk.CTk):
                     self.detail_label.configure(text='일반 목록 화면을 순서대로 읽습니다. 최대 100개·10회 범위에서 등록하며 전체 사이트를 보장하지 않습니다.')
                 elif event.kind == 'discovery_progress':
                     self.list_label.configure(text=f'모금함 목록 · 수집 {event.message}개')
+                elif event.kind == 'filtering':
+                    self.state_label.configure(text='1. 이미 응원한 모금함 제외 중')
+                    self.detail_label.configure(text=event.message + ' · 응원 버튼은 누르지 않습니다.')
+                elif event.kind == 'filter_progress':
+                    self.detail_label.configure(text=event.message)
                 elif event.kind == 'discovered':
+                    self._registration_message = event.message
                     self.links.configure(state='normal')
                     self.links.delete('1.0', 'end')
                     self.links.insert('1.0', '\n'.join(c.url for c in event.campaigns))
                     self.links.configure(state='disabled')
-                    self.list_label.configure(text=f'모금함 목록 · 등록 {len(event.campaigns)}개')
+                    self.list_label.configure(text=f'미응원 모금함 목록 · 등록 {len(event.campaigns)}개')
+                    self.detail_label.configure(text=event.message)
                 elif event.kind == 'batch':
                     self._batch_active = True
                     self.start_button.configure(state='disabled')
@@ -292,6 +307,7 @@ class TogetherApp(ctk.CTk):
                 elif event.kind == 'current' and self._batch_active:
                     self.state_label.configure(text='일괄 응원 진행 중')
                 elif event.kind == 'result' and self._batch_active:
+                    self._last_result_reason = event.message
                     self.detail_label.configure(text=event.message)
                 if event.kind == 'error':
                     self._had_error = True
@@ -300,7 +316,13 @@ class TogetherApp(ctk.CTk):
                 elif event.kind == 'summary' and not self._had_error:
                     if self._batch_active:
                         self.state_label.configure(text='일괄 응원 중단' if event.summary.stopped else '일괄 응원 완료')
-                        self.detail_label.configure(text=f'완료 확인 {event.summary.confirmed}개 · 건너뜀 {event.summary.skipped}개 · 확인 불가 {event.summary.unknown}개. 결과가 불명확한 항목은 자동 재시도하지 않습니다.')
+                        detail = f'완료 확인 {event.summary.confirmed}개 · 건너뜀 {event.summary.skipped}개 · 확인 불가 {event.summary.unknown}개 · 미진행 {event.summary.cancelled}개'
+                        if event.summary.stopped and self._last_result_reason:
+                            detail += '\n중단 사유: ' + self._last_result_reason
+                        self.detail_label.configure(text=detail)
+                    elif self._registration_message:
+                        self.state_label.configure(text='응원할 미응원 모금함이 없습니다' if not event.summary.total else '목록 확인 완료')
+                        self.detail_label.configure(text=self._registration_message)
                     else:
                         self.state_label.configure(text='중지됨' if event.summary.stopped else '이번 실행 종료')
                         self.detail_label.configure(text='브라우저를 닫았습니다. 직접 참여 결과는 확인 불가로 표시하며 기부 성공을 추정하지 않습니다.')
