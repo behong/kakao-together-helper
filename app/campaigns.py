@@ -2,6 +2,7 @@ import re
 from dataclasses import dataclass
 from time import monotonic
 from pathlib import Path
+from itertools import count
 from urllib.parse import urlsplit
 from .errors import ConfigurationError, StopRequested
 from .models import Campaign
@@ -10,6 +11,7 @@ OFFICIAL_HOST = "together.kakao.com"
 OFFICIAL_LIST_URL = "https://together.kakao.com/fundraisings/now"
 OFFICIAL_HOME_URL = "https://together.kakao.com/"
 OFFICIAL_MY_URL = "https://together.kakao.com/my"
+OFFICIAL_DONATIONS_URL = "https://together.kakao.com/my/donations"
 _DETAIL = re.compile(r"/fundraisings/([0-9]{1,20})(?:/story)?/?\Z", re.ASCII)
 
 
@@ -33,7 +35,7 @@ def normalize_campaign_url(value: str) -> str:
 
 
 def validate_navigation_url(url: str) -> str:
-    if url in (OFFICIAL_HOME_URL, OFFICIAL_LIST_URL, OFFICIAL_MY_URL):
+    if url in (OFFICIAL_HOME_URL, OFFICIAL_LIST_URL, OFFICIAL_MY_URL, OFFICIAL_DONATIONS_URL):
         return url
     return normalize_campaign_url(url)
 
@@ -59,19 +61,19 @@ class DiscoveryResult:
 
 class CampaignService:
     @staticmethod
-    def from_urls(urls: list[str], limit: int = 100) -> list[Campaign]:
+    def from_urls(urls: list[str], limit: int | None = None) -> list[Campaign]:
         unique: dict[str, Campaign] = {}
         for value in urls:
             url = normalize_campaign_url(value)
             unique.setdefault(url, Campaign(id=url.rsplit("/", 1)[1], url=url))
-            if len(unique) > limit:
+            if limit is not None and len(unique) > limit:
                 raise ConfigurationError("Too many campaigns for one run.")
         return list(unique.values())
 
     @staticmethod
-    def discover(browser=None, max_pages=10, limit=100, should_stop=lambda: False,
+    def discover(browser=None, max_pages=None, limit=None, should_stop=lambda: False,
                  progress=None) -> DiscoveryResult:
-        """Read visible official card links, bounded by rounds and item count.
+        """Scroll the official list until no new cards load at its stable bottom.
 
         Uses only observed list DOM anchors and normal page scrolling. It does
         not call APIs, infer participation status, or click any action button.
@@ -79,7 +81,7 @@ class CampaignService:
         """
         if browser is None:
             raise ConfigurationError('Discovery is unavailable without an open official list browser.')
-        if type(max_pages) is not int or not 1 <= max_pages <= 10 or type(limit) is not int or not 1 <= limit <= 100:
+        if any(v is not None and (type(v) is not int or v < 1) for v in (max_pages, limit)):
             raise ConfigurationError('Discovery bounds are invalid.')
         page = browser.page
         address = urlsplit(page.url)
@@ -87,11 +89,16 @@ class CampaignService:
             raise ConfigurationError('Open the official campaign list before discovery.')
         unique = {}
         stable = 0
+        previous_height = None
+        completed = False
+        started = monotonic()
 
         def check():
             if should_stop():
                 raise StopRequested()
             browser.check_guard()
+            if monotonic() - started > 300:
+                raise ConfigurationError('The list did not finish loading within five minutes; no complete list registered.')
 
         def snapshot():
             check()
@@ -109,17 +116,17 @@ class CampaignService:
                 title = ' '.join(str(record.get('title', '')).split())[:200]
                 if url not in unique:
                     unique[url] = Campaign(id=url.rsplit('/', 1)[1], url=url, title=title or '공식 모금함')
-                if len(unique) >= limit:
+                if limit is not None and len(unique) >= limit:
                     break
 
-        for round_index in range(max_pages):
+        for round_index in count():
             check()
             before = len(unique)
             # Allow the initial React render and each scroll load a bounded time.
             deadline = monotonic() + (5 if round_index == 0 else 2)
             while True:
                 snapshot()
-                if len(unique) > before or len(unique) >= limit or monotonic() >= deadline:
+                if len(unique) > before or (limit is not None and len(unique) >= limit) or monotonic() >= deadline:
                     break
                 browser.pump_events(200)
                 check()
@@ -127,16 +134,23 @@ class CampaignService:
             if progress:
                 progress(result)
             check()
-            if len(unique) >= limit:
+            if limit is not None and len(unique) >= limit:
                 return result
-            stable = stable + 1 if len(unique) == before else 0
+            position = page.evaluate('''() => ({
+                height: document.documentElement.scrollHeight,
+                bottom: window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4
+            })''')
+            stable = stable + 1 if len(unique) == before and position['bottom'] and position['height'] == previous_height else 0
+            previous_height = position['height']
             if stable >= 2:
+                completed = True
                 break
-            if round_index + 1 < max_pages:
-                check()
-                page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
-                browser.pump_events(200)
+            if max_pages is not None and round_index + 1 >= max_pages:
+                break
+            check()
+            page.evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
+            browser.pump_events(200)
         check()
         if not unique:
             raise ConfigurationError('No campaign links appeared. The list may be unavailable or its layout changed; use manual links.')
-        return DiscoveryResult(tuple(unique.values()), True, round_index + 1)
+        return DiscoveryResult(tuple(unique.values()), not completed, round_index + 1)

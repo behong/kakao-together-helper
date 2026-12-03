@@ -6,7 +6,15 @@ directories in the managed Windows sandbox. Ordinary inherited permissions work.
 from pathlib import Path
 import shutil
 import uuid
+from datetime import date
+from types import SimpleNamespace
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def fixed_history_calendar(monkeypatch):
+    # Fixture years are fixed; the production app uses the local current date.
+    monkeypatch.setattr('app.history.date', SimpleNamespace(today=lambda: date(2026, 12, 3)))
 
 
 @pytest.fixture

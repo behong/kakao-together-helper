@@ -5,10 +5,10 @@ import pytest
 
 from app.auth import AuthService
 from app.campaigns import CampaignService, DiscoveryResult, OFFICIAL_LIST_URL, OFFICIAL_MY_URL
+from app.history import HistoryService, HistoryResult
 from app.config import Config
 from app.errors import AccessRestrictedError, ConfigurationError, StopRequested
-from app.models import AuthStatus, Campaign, CampaignStatus, ManualAction
-from app.participation import ParticipationService
+from app.models import AuthStatus, Campaign, ManualAction
 from app.runner import Runner
 
 URL = 'https://together.kakao.com/fundraisings/1'
@@ -25,7 +25,10 @@ class Page:
         assert selector == 'a[href]'
         return SimpleNamespace(evaluate_all=lambda _script: self.records)
     def evaluate(self, _script):
-        self.scrolls += 1
+        if 'scrollTo' in _script:
+            self.scrolls += 1
+        else:
+            return {'height': 100, 'bottom': True}
     def get_by_role(self, role, *, name, exact):
         assert exact
         return SimpleNamespace(is_visible=lambda: (role, name) in self.markers)
@@ -80,18 +83,27 @@ def test_empty_layout_is_error_and_scroll_is_bounded(quick_clock):
     assert page.scrolls <= 1
 
 
-def test_default_discovery_and_registration_accept_100_and_cap_extra(quick_clock):
+def test_explicit_collection_limit_still_supported(quick_clock):
     records = [
         {'url': f'https://together.kakao.com/fundraisings/{index}', 'title': str(index)}
         for index in range(1, 102)
     ]
-    config = Config()
+    config = Config(max_campaigns=100)
     result = CampaignService.discover(Browser(Page(records)), limit=config.max_campaigns)
     assert len(result.campaigns) == 100
     assert result.campaigns[-1].id == '100'
     assert len(CampaignService.from_urls([c.url for c in result.campaigns])) == 100
     with pytest.raises(ConfigurationError, match='Too many campaigns'):
-        CampaignService.from_urls([r['url'] for r in records[:101]])
+        CampaignService.from_urls([r['url'] for r in records[:101]], limit=100)
+
+
+def test_default_discovery_collects_beyond_100_until_stable_bottom(quick_clock):
+    page = Page([{'url': f'https://together.kakao.com/fundraisings/{i}'} for i in range(1, 251)])
+    config = Config()
+    assert config.max_campaigns is None and config.max_discovery_pages is None
+    result = CampaignService.discover(Browser(page))
+    assert len(result.campaigns) == 250 and not result.truncated
+    assert len(CampaignService.from_urls([c.url for c in result.campaigns])) == 250
 
 
 @pytest.mark.parametrize('url', ['https://evil.test/fundraisings/now', URL, 'http://together.kakao.com/fundraisings/now'])
@@ -169,18 +181,14 @@ def test_runner_discovers_after_login_and_waits_for_review(monkeypatch):
     events = []
     monkeypatch.setattr(AuthService, 'wait_for_manual_login', lambda *_args, **_kw: AuthStatus.LOGGED_IN)
     monkeypatch.setattr(CampaignService, 'discover', lambda *_args, **_kw: DiscoveryResult((Campaign('1', URL),), True, 1))
-    def inspect(service, campaign, should_stop):
-        should_stop()
-        service.browser.navigate(campaign.url)
-        return CampaignStatus.ELIGIBLE, 'Eligible fixture'
-    monkeypatch.setattr(ParticipationService, 'inspect_campaign', inspect)
+    monkeypatch.setattr(HistoryService, 'read', lambda *_args, **_kwargs: HistoryResult(frozenset(), (2026,)))
     def interact(event, _browser):
         if event.kind == 'review':
-            assert browser.urls == [OFFICIAL_MY_URL, OFFICIAL_LIST_URL, URL]
+            assert browser.urls == [OFFICIAL_MY_URL, OFFICIAL_LIST_URL]
             assert any(e.kind == 'discovered' and e.campaigns for e in events)
         return ManualAction.NEXT
     summary = Runner(Config(), browser_factory=lambda _: browser, emit=events.append).run([], discover=True, interact=interact)
-    assert browser.urls == [OFFICIAL_MY_URL, OFFICIAL_LIST_URL, URL, URL]
+    assert browser.urls == [OFFICIAL_MY_URL, OFFICIAL_LIST_URL, URL]
     assert browser.closed and summary.unknown == 1 and not summary.confirmed
 
 

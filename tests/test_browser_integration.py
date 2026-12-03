@@ -1,5 +1,6 @@
 """Opt-in real Chromium tests. All page responses are local fixtures, no server."""
 import os
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -27,9 +28,10 @@ def isolated_gui_test(name):
     # Tcl/Tk initialization and teardown must not leak between browser workers
     # and later Tk roots in this pytest process. Test the whole GUI in its own
     # process instead of skipping an initialization failure.
-    code = ("import runpy, pytest\n"
+    code = ("import runpy, pytest, datetime, types\n"
             f"namespace = runpy.run_path({str(Path(__file__).resolve())!r})\n"
             "patcher = pytest.MonkeyPatch()\n"
+            "patcher.setattr('app.history.date', types.SimpleNamespace(today=lambda: datetime.date(2026, 12, 3)))\n"
             f"namespace[{name!r}](patcher)\n"
             "patcher.undo()\n")
     env = dict(os.environ, GUI_BROWSER_CHILD='1')
@@ -131,19 +133,25 @@ def test_real_gui_login_detection_registers_list_without_participation(monkeypat
         return isolated_gui_test('test_real_gui_login_detection_registers_list_without_participation')
     from app import ui
     clicks = []
-    cheer_html = (Path(__file__).parent/'fixtures/cheer.html').read_text(encoding='utf-8')
+    requests = []
+    history_html = (Path(__file__).parent/'fixtures/history.html').read_text(encoding='utf-8').replace('HISTORY_ROWS', json.dumps({
+        '2026': [{'id':'2', 'kind':'응원 참여'}, {'id':'3', 'kind':'댓글 참여'}],
+        '2025': [{'id':'4', 'kind':'응원 참여'}],
+    }))
     class LoginListBrowser(BrowserManager):
         def open(self):
             super().open()
             self.page.on('console', lambda message: clicks.append(message.text))
             def serve(route):
+                requests.append(route.request.url)
                 if route.request.url.endswith('/my'):
                     body = '<h1>마이페이지</h1><button>로그아웃</button>'
                 elif route.request.url.endswith('/fundraisings/now'):
                     body = ''.join(f'<a href="/fundraisings/{i}">{i}</a>' for i in range(1, 5))
+                elif route.request.url.endswith('/my/donations'):
+                    body = history_html
                 else:
-                    scenario = {'1': 'ready', '2': 'already', '3': 'disabled', '4': 'unknown'}.get(route.request.url.rsplit('/', 1)[-1], 'unknown')
-                    body = cheer_html.replace('SCENARIO', scenario)
+                    raise AssertionError('Registration must not open individual campaigns')
                 route.fulfill(status=200, content_type='text/html; charset=utf-8', body=body)
             self.context.route('**/*', serve)
             return self
@@ -158,12 +166,12 @@ def test_real_gui_login_detection_registers_list_without_participation(monkeypat
             sleep(0.02)
         assert app._active_prompt is not None
         assert '로그인 확인 완료' in app.auth_label.cget('text')
-        assert '등록 1개' in app.list_label.cget('text')
-        assert app.links.get('1.0', 'end').strip().splitlines() == [URL]
-        assert '이미 응원 1개 제외' in app.detail_label.cget('text')
-        assert '확인 불가 1개 제외' in app.detail_label.cget('text')
+        assert '등록 2개' in app.list_label.cget('text')
+        assert app.links.get('1.0', 'end').strip().splitlines() == [URL, 'https://together.kakao.com/fundraisings/3']
+        assert '응원 내역 2개 제외' in app.detail_label.cget('text')
         assert app.start_button.cget('state') == 'normal'
         assert not clicks
+        assert not any('/fundraisings/' in url and not url.endswith('/now') for url in requests)
         assert app._runner.get_summary().opened == 0
     finally:
         app._close()
@@ -185,6 +193,7 @@ def test_real_gui_batch_button_processes_all_without_next_prompts(monkeypatch):
         return isolated_gui_test('test_real_gui_batch_button_processes_all_without_next_prompts')
     from app import ui
     html=(Path(__file__).parent/'fixtures/cheer.html').read_text(encoding='utf-8').replace('SCENARIO','ready')
+    history_html=(Path(__file__).parent/'fixtures/history.html').read_text(encoding='utf-8').replace('HISTORY_ROWS', '{}')
     clicks=[]
     class BatchBrowser(BrowserManager):
         def open(self):
@@ -196,6 +205,8 @@ def test_real_gui_batch_button_processes_all_without_next_prompts(monkeypatch):
                     body='<h1>마이페이지</h1><button>로그아웃</button>'
                 elif url.endswith('/fundraisings/now'):
                     body='<a href="/fundraisings/1/story">One</a><a href="/fundraisings/2/story">Two</a>'
+                elif url.endswith('/my/donations'):
+                    body=history_html
                 else:
                     body=html
                 route.fulfill(status=200,content_type='text/html; charset=utf-8',body=body)

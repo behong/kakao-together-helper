@@ -10,8 +10,8 @@ class Config:
     mode: str = "manual"
     headless: bool = False
     navigation_timeout_ms: int = 30000
-    max_discovery_pages: int = 10
-    max_campaigns: int = 100
+    max_discovery_pages: int | None = None
+    max_campaigns: int | None = None
     save_diagnostic_logs: bool = False
 
     def __post_init__(self) -> None:
@@ -22,12 +22,14 @@ class Config:
             raise ConfigurationError("Diagnostic file logging is unavailable in this phase.")
         for name, low, high in (
             ("navigation_timeout_ms", 1000, 120000),
-            ("max_discovery_pages", 1, 10),
-            ("max_campaigns", 1, 100),
         ):
             value = getattr(self, name)
             if type(value) is not int or not low <= value <= high:
                 raise ConfigurationError("A configuration number is outside its supported range.")
+        for name in ('max_discovery_pages', 'max_campaigns'):
+            value = getattr(self, name)
+            if value is not None and (type(value) is not int or value < 1):
+                raise ConfigurationError('Optional collection limits must be positive integers or null.')
 
 
 def load_config(path: str | Path | None = None) -> Config:

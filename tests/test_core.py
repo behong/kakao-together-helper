@@ -49,7 +49,7 @@ def test_discovery_is_explicitly_unavailable():
 @pytest.mark.parametrize("overrides", [
     {"mode": "auto"}, {"mode": []}, {"headless": True}, {"headless": 0},
     {"navigation_timeout_ms": True}, {"navigation_timeout_ms": 0},
-    {"navigation_timeout_ms": 120001}, {"max_campaigns": 101},
+    {"navigation_timeout_ms": 120001}, {"max_campaigns": 0},
     {"max_discovery_pages": 0}, {"save_diagnostic_logs": True},
 ])
 def test_strict_config(overrides):

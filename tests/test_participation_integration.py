@@ -6,7 +6,7 @@ import pytest
 from app.browser import BrowserManager
 from app.config import Config
 from app.errors import StopRequested
-from app.models import Campaign, CampaignStatus, Outcome
+from app.models import Campaign, Outcome
 from app.participation import ParticipationService
 
 pytestmark = pytest.mark.skipif(os.environ.get('RUN_BROWSER_TESTS') != '1', reason='Opt-in real Chromium fixtures.')
@@ -63,30 +63,3 @@ def test_real_stop_before_action_does_not_navigate(browser):
     with pytest.raises(StopRequested):
         ParticipationService(browser).run_automatic(Campaign('1',URL),should_stop=lambda:True)
     assert browser.page.url == 'about:blank'
-
-
-@pytest.mark.parametrize('scenario,expected', [
-    ('ready', CampaignStatus.ELIGIBLE),
-    ('already', CampaignStatus.ALREADY_PARTICIPATED),
-    ('disabled', CampaignStatus.CLOSED),
-    ('unknown', CampaignStatus.UNKNOWN),
-    ('already-overlay', CampaignStatus.UNKNOWN),
-    ('disabled-overlay', CampaignStatus.UNKNOWN),
-])
-def test_registration_inspects_without_any_click(browser, scenario, expected):
-    route_fixture(browser, scenario)
-    service = ParticipationService(browser)
-    status, reason = service.inspect_campaign(Campaign('1', URL))
-    assert status == expected and reason
-    assert browser.page.evaluate('window.cheerClicks + window.paymentClicks + window.shareClicks') == 0
-    assert not service._attempted
-
-
-def test_preflight_eligibility_is_rechecked_if_participated_before_batch(browser):
-    route_fixture(browser, 'ready')
-    service = ParticipationService(browser)
-    assert service.inspect_campaign(Campaign('1', URL))[0] == CampaignStatus.ELIGIBLE
-    browser.context.unroute('**/*')
-    route_fixture(browser, 'already')
-    assert service.run_automatic(Campaign('1', URL)).outcome == Outcome.SKIPPED
-    assert browser.page.evaluate('window.cheerClicks') == 0

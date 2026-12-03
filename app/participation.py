@@ -2,7 +2,7 @@ import re
 from time import monotonic
 from urllib.parse import urlsplit
 
-from .models import Campaign, CampaignStatus, Outcome, ParticipationResult
+from .models import Campaign, Outcome, ParticipationResult
 from .campaigns import normalize_campaign_url
 from .errors import AccessRestrictedError, StopRequested
 
@@ -72,23 +72,6 @@ class ParticipationService:
         if any(dialog.is_visible() for dialog in self.browser.page.get_by_role('dialog').all()):
             return None, None, '예상하지 못한 안내창이 있음'
         return button, state, ''
-
-    def inspect_campaign(self, campaign: Campaign, should_stop=lambda: False) -> tuple[CampaignStatus, str]:
-        """Read account-specific state before registration, without clicking."""
-        try:
-            _, state, reason = self._read_campaign(campaign, should_stop)
-            if state is None:
-                return CampaignStatus.UNKNOWN, reason
-            if state['done']:
-                return CampaignStatus.ALREADY_PARTICIPATED, '이미 응원한 모금함'
-            if state['disabled']:
-                return CampaignStatus.CLOSED, '응원 버튼이 비활성화된 모금함'
-            return CampaignStatus.ELIGIBLE, '미응원 상태 확인'
-        except (AccessRestrictedError, StopRequested):
-            raise
-        except Exception:
-            self._check(should_stop)
-            return CampaignStatus.UNKNOWN, '상태 확인 중 오류'
 
     def run_automatic(self, campaign: Campaign, should_stop=lambda: False) -> ParticipationResult:
         """Recheck state and click an ordinary free heart at most once."""

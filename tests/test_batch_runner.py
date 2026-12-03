@@ -9,6 +9,7 @@ from app.config import Config
 from app.errors import AccessRestrictedError, StopRequested
 from app.models import AuthStatus, Campaign, CampaignStatus, ManualAction, Outcome, ParticipationResult
 from app.runner import Runner
+from app.history import HistoryService, HistoryResult
 from app.cli import batch_console_interaction
 from app.models import RunnerEvent
 
@@ -32,6 +33,7 @@ class Browser:
 
 def setup(monkeypatch, outcomes=(Outcome.CONFIRMED, Outcome.SKIPPED)):
     monkeypatch.setattr(AuthService, 'wait_for_manual_login', lambda *_a, **_k: AuthStatus.LOGGED_IN)
+    monkeypatch.setattr(HistoryService, 'read', Mock(return_value=HistoryResult(frozenset(), (2026,))))
     browser = Browser(Config())
     values = iter(outcomes)
     calls = []
@@ -129,17 +131,13 @@ def test_registration_filters_before_review_and_does_not_click(monkeypatch):
     runner, _, service, calls, events = setup(monkeypatch, [Outcome.CONFIRMED])
     candidates = tuple(Campaign(str(i), f'https://together.kakao.com/fundraisings/{i}') for i in range(1, 5))
     monkeypatch.setattr(CampaignService, 'discover', lambda *_a, **_k: DiscoveryResult(candidates, True, 1))
-    service.inspect_campaign.side_effect = [
-        (CampaignStatus.ALREADY_PARTICIPATED, 'Already'),
-        (CampaignStatus.UNKNOWN, 'Unknown'),
-        (CampaignStatus.CLOSED, 'Disabled'),
-        (CampaignStatus.ELIGIBLE, 'Ready'),
-    ]
+    HistoryService.read.return_value = HistoryResult(frozenset({'1', '2', '3'}), (2026, 2025))
     def review(event, _browser):
         assert event.kind == 'review'
         assert [c.id for c in event.campaigns] == ['4']
-        assert event.campaigns[0].status == CampaignStatus.ELIGIBLE
-        assert service.inspect_campaign.call_count == 4
+        assert event.campaigns[0].status == CampaignStatus.UNKNOWN
+        HistoryService.read.assert_called_once()
+        service.inspect_campaign.assert_not_called()
         assert not calls
         return ManualAction.BATCH
     result = runner.run([], discover=True, interact=review)
@@ -151,7 +149,7 @@ def test_registration_filters_before_review_and_does_not_click(monkeypatch):
 def test_no_eligible_campaigns_does_not_prompt_or_start_batch(monkeypatch):
     runner, browser, service, calls, events = setup(monkeypatch)
     monkeypatch.setattr(CampaignService, 'discover', lambda *_a, **_k: DiscoveryResult((Campaign('1', URL),), True, 1))
-    service.inspect_campaign.return_value = CampaignStatus.ALREADY_PARTICIPATED, 'Already'
+    HistoryService.read.return_value = HistoryResult(frozenset({'1'}), (2026,))
     review = Mock(side_effect=AssertionError('No batch choice for an empty list'))
     result = runner.run([], discover=True, interact=review)
     assert result.total == 0 and not result.stopped and not calls and browser.closed
@@ -163,16 +161,17 @@ def test_stop_or_restriction_during_filtering_never_registers_partial_list(monke
     runner, browser, service, calls, events = setup(monkeypatch)
     monkeypatch.setattr(CampaignService, 'discover', lambda *_a, **_k: DiscoveryResult((Campaign('1', URL), Campaign('2', OTHER)), True, 1))
     if restriction:
-        service.inspect_campaign.side_effect = AccessRestrictedError('Fixture restriction')
+        HistoryService.read.side_effect = AccessRestrictedError('Fixture restriction')
     else:
         def stop(*_args, **_kwargs):
             runner.request_stop()
-            return CampaignStatus.ELIGIBLE, 'Ready'
-        service.inspect_campaign.side_effect = stop
+            return HistoryResult(frozenset(), (2026,))
+        HistoryService.read.side_effect = stop
     result = runner.run([], discover=True, interact=Mock(side_effect=AssertionError('No review')))
     assert result.stopped and browser.closed and not calls
     assert not any(e.kind == 'discovered' for e in events)
-    assert service.inspect_campaign.call_count == 1
+    HistoryService.read.assert_called_once()
+    service.inspect_campaign.assert_not_called()
 
 
 @pytest.mark.parametrize('answer,expected', [('',ManualAction.STOP),('batch',ManualAction.STOP),('BATCH',ManualAction.BATCH)])

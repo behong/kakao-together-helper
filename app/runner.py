@@ -1,13 +1,12 @@
 from collections.abc import Callable
-from collections import Counter
-from dataclasses import replace
 from threading import Event, Lock
 from .browser import BrowserManager
 from .campaigns import CampaignService, OFFICIAL_LIST_URL, OFFICIAL_MY_URL
 from .auth import AuthService
 from .config import Config
 from .errors import AccessRestrictedError, AppError, StopRequested
-from .models import AuthStatus, CampaignStatus, ManualAction, Outcome, ParticipationResult, RunnerEvent, RunSummary
+from .models import AuthStatus, ManualAction, Outcome, ParticipationResult, RunnerEvent, RunSummary
+from .history import HistoryService
 from .participation import ParticipationService
 from .policy import PolicyGate
 
@@ -122,28 +121,14 @@ class Runner:
                         progress=lambda result: self.emit(RunnerEvent('discovery_progress',
                             str(len(result.campaigns)))))
                     self._check_stop()
-                    service = self.service_factory(browser)
-                    counts = Counter()
-                    eligible = []
-                    self.emit(RunnerEvent('filtering', f'후보 {len(found.campaigns)}개 · 응원 상태 확인 중'))
-                    for index, candidate in enumerate(found.campaigns, 1):
-                        self._check_stop()
-                        status, reason = service.inspect_campaign(candidate, should_stop=interrupted)
-                        self._check_stop()
-                        counts[status] += 1
-                        if status == CampaignStatus.ELIGIBLE:
-                            eligible.append(replace(candidate, status=status))
-                        self.emit(RunnerEvent('filter_progress',
-                            f'확인 {index}/{len(found.campaigns)}개 · 미응원 {len(eligible)}개 · '
-                            f'이미 응원 {counts[CampaignStatus.ALREADY_PARTICIPATED]}개 · '
-                            f'비활성 {counts[CampaignStatus.CLOSED]}개 · 확인 불가 {counts[CampaignStatus.UNKNOWN]}개 · {reason}',
-                            candidate))
-                    campaigns = eligible
+                    self.emit(RunnerEvent('filtering', f'수집 {len(found.campaigns)}개 · 참여 내역에서 응원 기록 대조 중'))
+                    history = HistoryService.read(browser, {c.id for c in found.campaigns}, should_stop=interrupted,
+                        progress=lambda message: self.emit(RunnerEvent('filter_progress', message)))
+                    self._check_stop()
+                    campaigns = [c for c in found.campaigns if c.id not in history.cheered_ids]
                     update()
                     self.emit(RunnerEvent('discovered',
-                        f'후보 {len(found.campaigns)}개 · 미응원 {len(eligible)}개 등록 · '
-                        f'이미 응원 {counts[CampaignStatus.ALREADY_PARTICIPATED]}개 제외 · '
-                        f'비활성 {counts[CampaignStatus.CLOSED]}개 제외 · 확인 불가 {counts[CampaignStatus.UNKNOWN]}개 제외',
+                        f'수집 {len(found.campaigns)}개 · 응원 내역 {len(found.campaigns) - len(campaigns)}개 제외 · 대상 {len(campaigns)}개 등록',
                         summary=self._summary, campaigns=tuple(campaigns)))
                     if not campaigns:
                         return self._summary

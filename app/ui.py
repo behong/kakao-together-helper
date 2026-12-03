@@ -145,7 +145,7 @@ class TogetherApp(ctk.CTk):
             values = read_links_file(path)
             CampaignService.from_urls(values)
         except Exception:
-            messagebox.showerror('파일 확인 필요', 'UTF-8 텍스트와 공식 모금함 URL인지 확인하세요. 한 번에 최대 100개를 입력할 수 있습니다.', parent=self)
+            messagebox.showerror('파일 확인 필요', 'UTF-8 텍스트와 공식 모금함 URL인지 확인하세요.', parent=self)
             return
         self.links.delete('1.0', 'end')
         self.links.insert('1.0', '\n'.join(values))
@@ -165,7 +165,7 @@ class TogetherApp(ctk.CTk):
             values = [] if login else [s.strip() for s in self.links.get('1.0', 'end').splitlines() if s.strip()]
             campaigns = CampaignService.from_urls(values)
         except Exception:
-            messagebox.showerror('주소 확인 필요', '공식 HTTPS 모금함 주소를 한 줄에 하나씩 입력하세요. ? 또는 # 뒤의 내용은 제거하세요. 최대 100개까지 열 수 있습니다.', parent=self)
+            messagebox.showerror('주소 확인 필요', '공식 HTTPS 모금함 주소를 한 줄에 하나씩 입력하세요. ? 또는 # 뒤의 내용은 제거하세요.', parent=self)
             return
         if not login and not campaigns:
             self.state_label.configure(text='모금함 주소를 입력하세요')
@@ -283,11 +283,11 @@ class TogetherApp(ctk.CTk):
                     self.detail_label.configure(text='브라우저에서 로그인하면 별도 확인 버튼 없이 모금함 목록을 불러옵니다. 로그인 확인은 최대 5분간 기다립니다.')
                 elif event.kind == 'collecting':
                     self.state_label.configure(text='공식 모금함 목록 불러오는 중')
-                    self.detail_label.configure(text='일반 목록 화면을 순서대로 읽습니다. 최대 100개·10회 범위에서 등록하며 전체 사이트를 보장하지 않습니다.')
+                    self.detail_label.configure(text='목록 끝까지 스크롤해 수집합니다. 개별 모금함은 열지 않습니다.')
                 elif event.kind == 'discovery_progress':
                     self.list_label.configure(text=f'모금함 목록 · 수집 {event.message}개')
                 elif event.kind == 'filtering':
-                    self.state_label.configure(text='1. 이미 응원한 모금함 제외 중')
+                    self.state_label.configure(text='1. 참여 내역과 대조 중')
                     self.detail_label.configure(text=event.message + ' · 응원 버튼은 누르지 않습니다.')
                 elif event.kind == 'filter_progress':
                     self.detail_label.configure(text=event.message)
@@ -297,7 +297,7 @@ class TogetherApp(ctk.CTk):
                     self.links.delete('1.0', 'end')
                     self.links.insert('1.0', '\n'.join(c.url for c in event.campaigns))
                     self.links.configure(state='disabled')
-                    self.list_label.configure(text=f'미응원 모금함 목록 · 등록 {len(event.campaigns)}개')
+                    self.list_label.configure(text=f'응원 대상 목록 · 등록 {len(event.campaigns)}개')
                     self.detail_label.configure(text=event.message)
                 elif event.kind == 'batch':
                     self._batch_active = True
